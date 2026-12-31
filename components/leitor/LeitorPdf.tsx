@@ -12,6 +12,7 @@ import { repo } from "@/lib/repo";
 import { caminhoMateria } from "@/lib/rotas";
 import { Caderno } from "../Caderno";
 import { PainelBusca } from "./PainelBusca";
+import { PainelClaude } from "./PainelClaude";
 import type { CorGrifo, Grifo, PostIt, Questao, Rect, TipoCard } from "@/lib/types";
 import { IMPORTANTE, PRIORIDADES, nomeDaCor } from "@/lib/types";
 import { useTema } from "@/lib/tema";
@@ -199,12 +200,12 @@ function BarraLado({
   aoOcultar,
   aoDivisao,
 }: {
-  nome: "cadernão" | "painel" | "busca";
+  nome: "cadernão" | "painel" | "busca" | "Claude";
   aoAjustar: (delta: number) => void;
   aoOcultar: () => void;
   aoDivisao: (evento: React.PointerEvent<HTMLButtonElement>) => void;
 }) {
-  const titulo = nome === "cadernão" ? "Cadernão" : nome === "busca" ? "Busca" : "Painel";
+  const titulo = nome === "cadernão" ? "Cadernão" : nome === "busca" ? "Busca" : nome === "Claude" ? "Claude" : "Painel";
   return (
     <>
       <button
@@ -290,7 +291,7 @@ export function LeitorPdf({
   const [colocandoPostit, setColocandoPostit] = useState(false);
   const [postitAberto, setPostitAberto] = useState<string | null>(null);
   const [notaModal, setNotaModal] = useState<string | null>(null);
-  const [painel, setPainel] = useState<"anotacoes" | "caderno" | "busca" | "oculto">("anotacoes");
+  const [painel, setPainel] = useState<"anotacoes" | "caderno" | "busca" | "claude" | "oculto">("anotacoes");
   const [termoBusca, setTermoBusca] = useState("");
   const [ferramentas, setFerramentas] = useState(false);
   const [barra, setBarra] = useState(true);
@@ -1143,7 +1144,7 @@ export function LeitorPdf({
     const maximo = Math.round(window.innerWidth * 0.75);
     const aplicar = (atual: number) => limitar(atual + delta, 300, maximo);
     if (painel === "caderno") setLarguraCaderno(aplicar);
-    if (painel === "anotacoes" || painel === "busca") setLarguraPainel(aplicar);
+    if (painel === "anotacoes" || painel === "busca" || painel === "claude") setLarguraPainel(aplicar);
   }
 
   function iniciarDivisao(evento: React.PointerEvent<HTMLButtonElement>) {
@@ -1207,6 +1208,15 @@ export function LeitorPdf({
           </button>
           <button type="button" className="btn btn-seletor" aria-pressed={painel === "busca"} onClick={() => { sairFoco(); setPainel("busca"); }}>
             Buscar
+          </button>
+          <button
+            type="button"
+            className="btn btn-seletor"
+            aria-pressed={painel === "claude"}
+            onMouseDown={(evento) => evento.preventDefault()}
+            onClick={() => { sairFoco(); setPainel("claude"); }}
+          >
+            Claude
           </button>
           <button type="button" className="btn btn-seletor" aria-pressed={modoFoco} onClick={() => (modoFoco ? sairFoco() : entrarFoco())}>
             Foco
@@ -1838,6 +1848,27 @@ export function LeitorPdf({
               documento={documento}
               onIrParaPagina={(destino) => setPagina(Math.min(total, Math.max(1, destino)))}
               onTermo={setTermoBusca}
+            />
+          ) : (
+            <p className="text-sm text-muted">O PDF ainda está abrindo…</p>
+          )}
+        </aside>
+      ) : null}
+      {painel === "claude" ? (
+        <aside className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-3 md:pr-4" aria-label="Perguntar ao Claude">
+          <BarraLado
+            nome="Claude"
+            aoAjustar={alterarLado}
+            aoOcultar={() => setPainel("oculto")}
+            aoDivisao={iniciarDivisao}
+          />
+          {documento ? (
+            <PainelClaude
+              documento={documento}
+              pagina={paginaSegura}
+              materia={materia?.nome ?? "não informada"}
+              pdf={arquivo.nome}
+              selecao={selecao?.texto ?? null}
             />
           ) : (
             <p className="text-sm text-muted">O PDF ainda está abrindo…</p>

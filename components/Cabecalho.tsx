@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { CLAUDE_URL } from "@/lib/claude";
 import { formatarRelogio, segundosDaFase, useAgora, useCronometro } from "@/lib/cronometro";
 import { repo } from "@/lib/repo";
 import { useConsulta } from "@/lib/useConsulta";
@@ -22,6 +23,7 @@ const ferramentas = [
   { href: "https://www.tecconcursos.com.br/questoes/filtrar", nome: "Tec Concursos", icone: "tec" },
   { href: "https://notebook.google.com/", nome: "Notebook", icone: "notebook" },
   { href: "https://gemini.google.com/app", nome: "Gemini", icone: "gemini" },
+  { href: CLAUDE_URL, nome: "Claude", icone: "claude" },
 ] as const;
 
 function IconeFerramenta({ icone }: { icone: (typeof ferramentas)[number]["icone"] }) {
@@ -65,6 +67,14 @@ function IconeFerramenta({ icone }: { icone: (typeof ferramentas)[number]["icone
       <svg {...comum}>
         <path d="M8 4.5h8.5A1.5 1.5 0 0 1 18 6v13.5H9.2A1.7 1.7 0 0 0 7.5 21.2V4.5z" />
         <path d="M8 4.5v14.5M11.5 8.5h4M11.5 12h4" />
+      </svg>
+    );
+  }
+  if (icone === "claude") {
+    return (
+      <svg {...comum}>
+        <path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 19 16h-7l-4.5 4v-4H5a1.5 1.5 0 0 1-1.5-1.5v-8A1.5 1.5 0 0 1 5 5z" />
+        <path d="M8 9.5h8M8 12.5h5" />
       </svg>
     );
   }
@@ -151,7 +161,8 @@ export function Cabecalho() {
             <a
               key={ferramenta.nome}
               href={ferramenta.href}
-              className="atalho-externo"
+              // No celular falta espaço no topo, e o Claude já tem a aba dele no leitor.
+              className={`atalho-externo ${ferramenta.icone === "claude" ? "max-sm:hidden!" : ""}`}
               target="_blank"
               rel="noopener noreferrer"
               aria-label={ferramenta.nome}
