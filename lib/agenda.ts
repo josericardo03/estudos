@@ -45,38 +45,31 @@ export function faixaDeHorario(item: Pick<ItemAgenda, "inicio" | "fim">) {
     : `${paraCampoHora(item.inicio)} às ${paraCampoHora(item.fim)}`;
 }
 
-/** Confere o item e descarta os campos que não valem para o tipo dele. */
+/** Confere o item e descarta os campos que não valem para o tipo dele. O que não é bloco vira lembrete (tarefa). */
 export function prepararItemAgenda(entrada: EntradaAgenda): EntradaAgenda {
-  const { tipo, inicio } = entrada;
-  const categoria = tipo === "bloco" ? entrada.categoria : "outro";
-  const nomeDaCategoria =
-    tipo === "bloco" && categoria !== "outro" ? CATEGORIAS.find((item) => item.id === categoria)?.nome : "";
-  const titulo = entrada.titulo.trim() || nomeDaCategoria;
-  if (!titulo) throw new ErroEstudo("Escreva um nome.");
-
-  if (tipo === "tarefa") {
-    return { tipo, titulo, categoria, dias: [], dia: entrada.dia, inicio: null, fim: null, materiaId: null };
+  const { categoria } = entrada;
+  if (entrada.tipo !== "bloco") {
+    const titulo = entrada.titulo.trim();
+    if (!titulo) throw new ErroEstudo("Escreva o lembrete.");
+    // Sem data não há hora, e um término antes do início não vale.
+    const inicio = entrada.dia ? entrada.inicio : null;
+    const fim = inicio !== null && entrada.fim !== null && entrada.fim > inicio ? entrada.fim : null;
+    return { tipo: "tarefa", titulo, categoria: "outro", dias: [], dia: entrada.dia, inicio, fim, materiaId: null };
   }
 
-  const dias = tipo === "bloco" ? [...new Set(entrada.dias)].filter((dia) => dia >= 0 && dia <= 6).sort() : [];
-  if (tipo === "bloco" && !dias.length) throw new ErroEstudo("Escolha pelo menos um dia da semana.");
-  if (tipo === "compromisso" && !entrada.dia) throw new ErroEstudo("Escolha o dia do compromisso.");
-  if (inicio === null) throw new ErroEstudo("Informe a hora de início.");
+  const nomeDaCategoria = categoria === "outro" ? "" : CATEGORIAS.find((item) => item.id === categoria)?.nome;
+  const titulo = entrada.titulo.trim() || nomeDaCategoria;
+  if (!titulo) throw new ErroEstudo("Escreva um nome.");
+  const dias = [...new Set(entrada.dias)].filter((dia) => dia >= 0 && dia <= 6).sort();
+  if (!dias.length) throw new ErroEstudo("Escolha pelo menos um dia da semana.");
+  const { inicio } = entrada;
   // Terminar à 00:00 é terminar no fim do dia.
   const fim = entrada.fim === 0 ? MEIA_NOITE : entrada.fim;
-  if (tipo === "bloco" && fim === null) throw new ErroEstudo("Informe a hora de término.");
-  if (fim !== null && fim <= inicio) throw new ErroEstudo("O término precisa ser depois do início.");
-
-  return {
-    tipo,
-    titulo,
-    categoria,
-    dias,
-    dia: tipo === "compromisso" ? entrada.dia : null,
-    inicio,
-    fim,
-    materiaId: categoria === "estudo" ? entrada.materiaId : null,
-  };
+  if (inicio === null) throw new ErroEstudo("Informe a hora de início.");
+  if (fim === null) throw new ErroEstudo("Informe a hora de término.");
+  if (fim <= inicio) throw new ErroEstudo("O término precisa ser depois do início.");
+  const materiaId = categoria === "estudo" ? entrada.materiaId : null;
+  return { tipo: "bloco", titulo, categoria, dias, dia: null, inicio, fim, materiaId };
 }
 
 function porHorario(a: ItemAgenda, b: ItemAgenda) {
@@ -87,48 +80,71 @@ export function blocosDaSemana(itens: ItemAgenda[], diaDaSemana: number) {
   return itens.filter((item) => item.tipo === "bloco" && item.dias.includes(diaDaSemana)).sort(porHorario);
 }
 
+/** Junta os dias com os mesmos horários: "Segunda a sexta" em vez de cinco listas iguais. */
+export function semanaAgrupada(itens: ItemAgenda[]): { nome: string; blocos: ItemAgenda[] }[] {
+  const grupos: { chave: string; posicoes: number[]; blocos: ItemAgenda[] }[] = [];
+  DIAS_DA_SEMANA.forEach((dia, posicao) => {
+    const blocos = blocosDaSemana(itens, dia.id);
+    const chave = blocos.map((bloco) => bloco.id).join();
+    const igual = grupos.find((grupo) => grupo.chave === chave);
+    if (igual) igual.posicoes.push(posicao);
+    else grupos.push({ chave, posicoes: [posicao], blocos });
+  });
+  return grupos.map(({ posicoes, blocos }) => {
+    const nomes = posicoes.map((posicao, i) => (i ? DIAS_DA_SEMANA[posicao].nome.toLowerCase() : DIAS_DA_SEMANA[posicao].nome));
+    const ultimo = nomes.length - 1;
+    const seguidos = posicoes[ultimo] - posicoes[0] === ultimo;
+    if (ultimo === 0) return { nome: nomes[0], blocos };
+    if (seguidos && ultimo >= 2) return { nome: `${nomes[0]} a ${nomes[ultimo]}`, blocos };
+    return { nome: `${nomes.slice(0, -1).join(", ")} e ${nomes[ultimo]}`, blocos };
+  });
+}
+
+/** Tudo o que não é bloco da semana. Os compromissos antigos entram aqui. */
+export function ehLembrete(item: ItemAgenda) {
+  return item.tipo !== "bloco";
+}
+
 export type Situacao = "passou" | "agora" | "depois";
 
-/** Blocos e compromissos do dia, em ordem de horário. */
+/** Blocos da semana e lembretes com hora marcada para hoje, em ordem de horário. */
 export function horariosDoDia(itens: ItemAgenda[], agora: number): { item: ItemAgenda; situacao: Situacao }[] {
   const data = new Date(agora);
   const minuto = data.getHours() * 60 + data.getMinutes();
   const hoje = chaveDia(agora);
-  const compromissos = itens.filter((item) => item.tipo === "compromisso" && item.dia === hoje);
-  return [...blocosDaSemana(itens, data.getDay()), ...compromissos].sort(porHorario).map((item) => {
+  const comHora = itens.filter((item) => ehLembrete(item) && item.dia === hoje && item.inicio !== null);
+  return [...blocosDaSemana(itens, data.getDay()), ...comHora].sort(porHorario).map((item) => {
     const inicio = item.inicio ?? 0;
-    // Compromisso sem término: conta como agora só no minuto em que começa.
+    // Sem término: conta como agora só no minuto em que começa.
     const fim = item.fim ?? inicio + 1;
     return { item, situacao: minuto < inicio ? "depois" : minuto < fim ? "agora" : "passou" };
   });
 }
 
 function porPrazo(a: ItemAgenda, b: ItemAgenda) {
-  return (a.dia ?? "9999").localeCompare(b.dia ?? "9999") || a.createdAt - b.createdAt;
+  return (
+    (a.dia ?? "9999").localeCompare(b.dia ?? "9999") ||
+    (a.inicio ?? 1440) - (b.inicio ?? 1440) ||
+    a.createdAt - b.createdAt
+  );
 }
 
-export function tarefasPendentes(itens: ItemAgenda[]) {
-  return itens.filter((item) => item.tipo === "tarefa" && item.feitaEm === null).sort(porPrazo);
+export function pendentes(itens: ItemAgenda[]) {
+  return itens.filter((item) => ehLembrete(item) && item.feitaEm === null).sort(porPrazo);
 }
 
-/** O que dá para fazer hoje: sem prazo, com prazo até hoje, e o que já foi feito hoje. */
-export function tarefasDoDia(itens: ItemAgenda[], agora: number) {
+export function feitos(itens: ItemAgenda[]) {
+  return itens
+    .filter((item) => ehLembrete(item) && item.feitaEm !== null)
+    .sort((a, b) => (b.feitaEm ?? 0) - (a.feitaEm ?? 0));
+}
+
+/** A lista de hoje: sem data, com data até hoje e o que já foi feito hoje. Com hora hoje, fica nos horários do dia. */
+export function lembretesDoDia(itens: ItemAgenda[], agora: number) {
   const hoje = chaveDia(agora);
-  const pendentes = tarefasPendentes(itens).filter((item) => !item.dia || item.dia <= hoje);
-  const feitas = itens
-    .filter((item) => item.tipo === "tarefa" && item.feitaEm !== null && chaveDia(item.feitaEm) === hoje)
-    .sort((a, b) => (a.feitaEm ?? 0) - (b.feitaEm ?? 0));
-  return [...pendentes, ...feitas];
-}
-
-/** Compromissos de hoje em diante e os que já passaram (os mais recentes primeiro). */
-export function separarCompromissos(itens: ItemAgenda[], agora: number) {
-  const hoje = chaveDia(agora);
-  const todos = itens
-    .filter((item) => item.tipo === "compromisso")
-    .sort((a, b) => (a.dia ?? "").localeCompare(b.dia ?? "") || porHorario(a, b));
-  return {
-    proximos: todos.filter((item) => (item.dia ?? "") >= hoje),
-    passados: todos.filter((item) => (item.dia ?? "") < hoje).reverse(),
-  };
+  const foraDoHorario = (item: ItemAgenda) => item.dia !== hoje || item.inicio === null;
+  return [
+    ...pendentes(itens).filter((item) => !item.dia || item.dia <= hoje),
+    ...feitos(itens).filter((item) => chaveDia(item.feitaEm ?? 0) === hoje),
+  ].filter(foraDoHorario);
 }

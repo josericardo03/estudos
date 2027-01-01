@@ -159,11 +159,11 @@ export type Estudo = {
   em: number;
 };
 
-/** bloco: repete em dias da semana. compromisso: dia e hora. tarefa: afazer para marcar como feito. */
+/** bloco: horário fixo da semana. tarefa: lembrete, com ou sem data. compromisso: versão antiga do lembrete com data. */
 export type TipoAgenda = "bloco" | "compromisso" | "tarefa";
 export type CategoriaAgenda = "estudo" | "treino" | "refeicao" | "outro";
 
-/** Um item da rotina. Só a tarefa é marcada como feita: o que passou da hora não vira dívida. */
+/** Um item da rotina. O bloco que passou da hora não vira dívida. */
 export type ItemAgenda = {
   id: string;
   tipo: TipoAgenda;
@@ -171,7 +171,7 @@ export type ItemAgenda = {
   categoria: CategoriaAgenda;
   /** Dias da semana do bloco, como em Date.getDay(): 0 é domingo. */
   dias: number[];
-  /** AAAA-MM-DD: o dia do compromisso ou o prazo (opcional) da tarefa. */
+  /** AAAA-MM-DD: a data do lembrete. Vazia: sem data. */
   dia: string | null;
   /** Minutos desde a meia-noite. O fim pode ser 1440 (meia-noite). */
   inicio: number | null;
