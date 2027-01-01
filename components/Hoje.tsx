@@ -19,6 +19,7 @@ import {
 import { caminhoMateria } from "@/lib/rotas";
 import type { Materia } from "@/lib/types";
 import { useConsulta } from "@/lib/useConsulta";
+import { MeuDia } from "./MeuDia";
 import { Abrindo, Aviso } from "./ui";
 import { SessaoRevisao } from "./SessaoRevisao";
 
@@ -177,6 +178,8 @@ export function Hoje() {
         />
       ) : (
         <>
+          <MeuDia materias={dados.materias} />
+
           <div className="mt-8 grid gap-3 sm:grid-cols-4">
             <article className="cartao p-4">
               <p className="text-sm text-muted">Cards vencidos</p>
@@ -376,7 +379,7 @@ function PlanoDoDia({
   }
 
   return (
-    <section className="mt-10" aria-labelledby="titulo-plano">
+    <section id="plano" className="mt-10 scroll-mt-24" aria-labelledby="titulo-plano">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <h2 id="titulo-plano" className="font-serif text-3xl">
           Plano de hoje

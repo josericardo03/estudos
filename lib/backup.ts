@@ -16,6 +16,7 @@ const TABELAS = [
   "editalTopicos",
   "lancamentos",
   "estudos",
+  "agenda",
 ] as const;
 
 const CAMPOS_BLOB = ["blob", "imagem"] as const;

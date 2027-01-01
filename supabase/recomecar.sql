@@ -2,12 +2,13 @@
 -- Use só se quiser recomeçar. Não há como desfazer.
 --
 -- O que este arquivo apaga: matérias, PDFs, grifos, post-its, cards, tentativas,
--- editais, tópicos, lançamentos e sessões de estudo.
+-- editais, tópicos, lançamentos, sessões de estudo e rotina.
 -- O que ele NÃO apaga: o seu usuário (login) e os arquivos dentro dos buckets
 -- "pdfs" e "marcas". Esvazie os buckets em Storage antes ou depois.
 --
 -- Rode inteiro, de uma vez, no SQL Editor.
 
+drop table if exists agenda cascade;
 drop table if exists tentativas cascade;
 drop table if exists questoes cascade;
 drop table if exists estudos cascade;
@@ -156,6 +157,22 @@ create table estudos (
   em timestamptz not null default now()
 );
 
+-- Rotina: blocos da semana, compromissos e tarefas. Horas em minutos desde a meia-noite.
+create table agenda (
+  id uuid primary key,
+  user_id uuid not null default auth.uid(),
+  tipo text not null check (tipo in ('bloco', 'compromisso', 'tarefa')),
+  titulo text not null,
+  categoria text not null default 'outro' check (categoria in ('estudo', 'treino', 'refeicao', 'outro')),
+  dias smallint[] not null default '{}' check (dias <@ array[0, 1, 2, 3, 4, 5, 6]::smallint[]),
+  dia date,
+  inicio integer check (inicio between 0 and 1439),
+  fim integer check (fim between 1 and 1440 and fim > inicio),
+  materia_id uuid references materias (id) on delete set null,
+  feita_em timestamptz,
+  created_at timestamptz not null default now()
+);
+
 create index pdfs_materia_id_idx on pdfs (materia_id);
 create index edital_materias_materia_id_idx on edital_materias (materia_id);
 create index edital_topicos_edital_id_idx on edital_topicos (edital_id);
@@ -175,6 +192,7 @@ create index tentativas_em_idx on tentativas (em);
 create index lancamentos_materia_id_idx on lancamentos (materia_id);
 create index estudos_materia_id_idx on estudos (materia_id);
 create index estudos_em_idx on estudos (em);
+create index agenda_materia_id_idx on agenda (materia_id);
 
 do $$
 declare
@@ -182,7 +200,7 @@ declare
 begin
   foreach tabela in array array[
     'materias', 'pdfs', 'editais', 'edital_materias', 'edital_topicos', 'grifos',
-    'postits', 'questoes', 'tentativas', 'lancamentos', 'estudos'
+    'postits', 'questoes', 'tentativas', 'lancamentos', 'estudos', 'agenda'
   ]
   loop
     execute format('alter table %I enable row level security', tabela);

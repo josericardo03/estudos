@@ -22,6 +22,12 @@ export function supabaseConfigurado() {
   return SUPABASE_CONFIGURADO;
 }
 
+/** A tabela ainda não foi criada (falta rodar uma atualização de supabase/atualizacoes). */
+export function tabelaNaoExiste(erro: { code?: string } | null) {
+  // PGRST205: a API não conhece a tabela. 42P01: o próprio Postgres não a encontrou.
+  return erro?.code === "PGRST205" || erro?.code === "42P01";
+}
+
 let cliente: SupabaseClient | null = null;
 
 export function supabase() {
