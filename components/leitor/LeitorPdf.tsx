@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { resumoDoCard } from "@/lib/cards";
+import { PERGUNTA_CONFERIR, montarPedido } from "@/lib/claude";
 import { sugerirLacunas } from "@/lib/cloze";
 import { mensagemErro, mensagemPdf } from "@/lib/erros";
 import { abrirDocumento, carregarPdfjs, escalaCss, medidaNitida, type DocumentoPdf } from "@/lib/pdf";
@@ -11,6 +12,7 @@ import { normalizarRects } from "@/lib/rects";
 import { repo } from "@/lib/repo";
 import { caminhoMateria } from "@/lib/rotas";
 import { Caderno } from "../Caderno";
+import { EnviarAoClaude } from "./EnviarAoClaude";
 import { PainelBusca } from "./PainelBusca";
 import { PainelClaude } from "./PainelClaude";
 import { PainelLembrar, type Lembranca } from "./PainelLembrar";
@@ -2066,6 +2068,25 @@ export function LeitorPdf({
             lembranca={lembranca}
             recados={recados}
             formularioCard={formularioCard}
+            conferirComClaude={
+              documento ? (
+                <EnviarAoClaude
+                  documento={documento}
+                  pagina={lembranca.pagina}
+                  rotulo="Copiar resumo e abrir o Claude"
+                  montar={(paginas, comoImagem) =>
+                    montarPedido({
+                      materia: materia?.nome ?? "não informada",
+                      pdf: arquivo.nome,
+                      pergunta: PERGUNTA_CONFERIR,
+                      resumo: lembranca.texto,
+                      paginas,
+                      comoImagem,
+                    })
+                  }
+                />
+              ) : null
+            }
             aoEscrever={(texto) => setLembranca((atual) => (atual ? { ...atual, texto } : atual))}
             aoReabrir={reabrirEConferir}
             aoVerPagina={() => setPainel("oculto")}
