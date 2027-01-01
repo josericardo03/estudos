@@ -65,19 +65,31 @@ export function EnviarAoClaude({
     leitura && leitura.documento === documento && leitura.pagina === pagina && leitura.vizinhas === vizinhas ? leitura : null;
   const semTexto = pronta !== null && !pronta.paginas.some((item) => item.pagina === pagina && item.texto);
 
-  async function copiarImagem() {
+  function abrirClaude() {
+    const aba = window.open(CLAUDE_URL, "_blank");
+    if (aba) aba.opener = null;
+    return aba !== null;
+  }
+
+  async function copiarImagemEAbrir() {
     setErro(null);
     setRecado(null);
+    setManual(null);
     try {
       // A promessa vai dentro do ClipboardItem porque o Safari exige a chamada no próprio clique.
       await navigator.clipboard.write([new ClipboardItem({ "image/png": imagemDaPagina(documento, pagina) })]);
-      setRecado("Imagem copiada. Cole no Claude e depois volte para copiar a pergunta.");
     } catch {
-      setErro("O navegador não deixou copiar a imagem. Tire um print da página e cole no Claude.");
+      setErro("O navegador não deixou copiar a imagem. Tire um print da página, cole no Claude e siga para o passo 2.");
+      return;
     }
+    setRecado(
+      abrirClaude()
+        ? "Imagem copiada. Cole no Claude, não envie ainda e volte aqui para o passo 2."
+        : "Imagem copiada. O navegador segurou a nova aba: abra o Claude pelo link abaixo, cole e volte para o passo 2.",
+    );
   }
 
-  async function copiarEAbrir() {
+  async function copiarPergunta() {
     if (!pronta) return;
     const texto = montar(pronta.paginas, semTexto);
     setErro(null);
@@ -91,32 +103,41 @@ export function EnviarAoClaude({
       setErro("O navegador não deixou copiar. Copie o texto abaixo e cole no Claude.");
       return;
     }
-    const aba = window.open(CLAUDE_URL, "_blank");
-    if (aba) aba.opener = null;
-    setRecado(aba ? "Copiado. Na aba do Claude, cole e envie." : "Copiado. O navegador segurou a nova aba: use o link abaixo.");
+    if (semTexto) {
+      // A imagem já está colada na conversa aberta: outra aba separaria as duas.
+      setRecado("Pergunta copiada. Cole na mesma conversa da imagem e envie.");
+      return;
+    }
+    setRecado(abrirClaude() ? "Copiado. Na aba do Claude, cole e envie." : "Copiado. O navegador segurou a nova aba: use o link abaixo.");
   }
 
   return (
     <>
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <input type="checkbox" checked={vizinhas} onChange={(evento) => setVizinhas(evento.target.checked)} />
-        Incluir a página anterior e a seguinte
-      </label>
-
       {semTexto ? (
         <div className="mt-3">
           <p className="text-sm text-muted">
-            Esta página não tem texto para copiar, deve ser escaneada. Copie a imagem, cole no Claude e depois copie a pergunta.
+            Esta página é escaneada, então são duas colagens na mesma conversa: primeiro a imagem, depois a pergunta.
           </p>
-          <button type="button" className="btn mt-2" onClick={() => void copiarImagem()}>
-            Copiar imagem da página
-          </button>
+          <div className="mt-3 flex flex-col items-start gap-2">
+            <button type="button" className="btn btn-primario" onClick={() => void copiarImagemEAbrir()}>
+              1. Copiar a imagem e abrir o Claude
+            </button>
+            <button type="button" className="btn btn-primario" onClick={() => void copiarPergunta()}>
+              2. Copiar a pergunta
+            </button>
+          </div>
         </div>
-      ) : null}
-
-      <button type="button" className="btn btn-primario mt-4" disabled={!pronta} onClick={() => void copiarEAbrir()}>
-        {pronta ? rotulo : "Lendo a página…"}
-      </button>
+      ) : (
+        <>
+          <label className="mt-3 flex items-center gap-2 text-sm">
+            <input type="checkbox" checked={vizinhas} onChange={(evento) => setVizinhas(evento.target.checked)} />
+            Incluir a página anterior e a seguinte
+          </label>
+          <button type="button" className="btn btn-primario mt-4" disabled={!pronta} onClick={() => void copiarPergunta()}>
+            {pronta ? rotulo : "Lendo a página…"}
+          </button>
+        </>
+      )}
 
       <div aria-live="polite">{recado ? <p className="mt-3 text-sm text-pine">{recado}</p> : null}</div>
       {erro ? (

@@ -32,6 +32,7 @@ describe("pedido para o Claude", () => {
     const pedido = montarPedido({ ...base, comoImagem: true, paginas: [{ pagina: 3, texto: " " }] });
     expect(pedido).not.toContain("Texto da página");
     expect(pedido).toContain("escaneada");
+    expect(pedido).toContain("Se você não recebeu a imagem");
   });
 
   it("não passa do começo nem do fim do PDF", () => {
