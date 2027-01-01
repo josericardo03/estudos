@@ -19,6 +19,7 @@ import {
 import { caminhoMateria } from "@/lib/rotas";
 import type { Materia } from "@/lib/types";
 import { useConsulta } from "@/lib/useConsulta";
+import { ComoEstudar } from "./ComoEstudar";
 import { MeuDia } from "./MeuDia";
 import { Abrindo, Aviso } from "./ui";
 import { SessaoRevisao } from "./SessaoRevisao";
@@ -178,6 +179,8 @@ export function Hoje() {
         />
       ) : (
         <>
+          <ComoEstudar />
+
           <MeuDia materias={dados.materias} />
 
           <div className="mt-8 grid gap-3 sm:grid-cols-4">
