@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { SUGESTOES, montarPedido, paginasDoPedido, textoDosItens } from "./claude";
+import { PERGUNTA_CONFERIR, SUGESTOES, montarPedido, paginasDoPedido, textoDosItens } from "./claude";
 
 const base = { materia: "Direito Administrativo", pdf: "Aula 01", pergunta: "O que é autotutela?" };
 
@@ -14,6 +14,18 @@ describe("pedido para o Claude", () => {
 
   it("sem pergunta, pede uma explicação", () => {
     expect(montarPedido({ ...base, pergunta: "  ", paginas: [] })).toContain(SUGESTOES[0].pergunta);
+  });
+
+  it("leva o resumo de memória para conferir, com a página", () => {
+    const pedido = montarPedido({
+      ...base,
+      pergunta: PERGUNTA_CONFERIR,
+      resumo: " anulação é ex nunc ",
+      paginas: [{ pagina: 2, texto: "ex tunc" }],
+    });
+    expect(pedido).toContain("O que está errado");
+    expect(pedido).toContain('Meu resumo, de memória:\n"""\nanulação é ex nunc\n"""');
+    expect(pedido).toContain("Texto da página 2");
   });
 
   it("não cria bloco para página sem texto e avisa quando ela vai como imagem", () => {

@@ -9,6 +9,7 @@ export function PainelLembrar({
   lembranca,
   recados,
   formularioCard,
+  conferirComClaude,
   aoEscrever,
   aoReabrir,
   aoVerPagina,
@@ -18,6 +19,8 @@ export function PainelLembrar({
   recados: React.ReactNode;
   /** O mesmo formulário de card do painel, para criar sem perder de vista o que você escreveu. */
   formularioCard: React.ReactNode;
+  /** Leva o resumo e a página para o Claude. */
+  conferirComClaude: React.ReactNode;
   aoEscrever: (texto: string) => void;
   aoReabrir: () => void;
   aoVerPagina: () => void;
@@ -97,6 +100,16 @@ export function PainelLembrar({
           </p>
         </div>
       </section>
+      {texto.trim() ? (
+        <section className="cartao shrink-0 p-4">
+          <h2 className="font-serif text-2xl">Conferir com o Claude</h2>
+          <p className="mt-1 text-sm text-muted">
+            Confira você primeiro. Depois o Claude aponta o que está errado ou faltando e sugere um card para cada erro. Cole cada
+            card no campo abaixo.
+          </p>
+          {conferirComClaude}
+        </section>
+      ) : null}
       {recados}
       {formularioCard}
     </div>
