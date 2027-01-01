@@ -59,7 +59,7 @@ export function montarPedido({ materia, pdf, pergunta, trecho, resumo, paginas, 
   ];
   if (trecho?.trim()) partes.push(`Trecho que selecionei:\n"""\n${trecho.trim()}\n"""`);
   if (resumo?.trim()) partes.push(`Meu resumo, de memória:\n"""\n${resumo.trim()}\n"""`);
-  if (comoImagem) partes.push("A página é escaneada. A imagem dela está nesta mensagem.");
+  if (comoImagem) partes.push("A página é escaneada, e a imagem dela deve estar colada nesta conversa. Se você não recebeu a imagem, avise e espere eu colar antes de responder.");
   for (const { pagina, texto } of paginas) {
     if (texto.trim()) partes.push(`Texto da página ${pagina}:\n"""\n${texto.trim()}\n"""`);
   }
