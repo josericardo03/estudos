@@ -42,7 +42,7 @@ achar_postgres() {
     fi
   done
   [ -n "$PGBIN" ] || erro "Não achei o pg_dump neste computador.
-   Baixe o Postgres.app em https://postgresapp.com/downloads.html, arraste para a pasta
+   Baixe o Postgres.app em https://postgresapp.com/downloads, arraste para a pasta
    Aplicativos, abra uma vez e rode este script de novo."
 }
 
