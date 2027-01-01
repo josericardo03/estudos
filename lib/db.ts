@@ -5,6 +5,7 @@ import type {
   EditalTopico,
   Estudo,
   Grifo,
+  ItemAgenda,
   Lancamento,
   Materia,
   PdfDoc,
@@ -31,6 +32,7 @@ function criarBanco() {
     editalTopicos!: Table<EditalTopico, string>;
     lancamentos!: Table<Lancamento, string>;
     estudos!: Table<Estudo, string>;
+    agenda!: Table<ItemAgenda, string>;
 
     constructor() {
       super("foco");
@@ -61,6 +63,7 @@ function criarBanco() {
         tentativas: "id, questaoId, materiaId, pdfId, topicoId, em",
         editalTopicos: "id, editalId, materiaId, pdfId",
       });
+      this.version(5).stores({ agenda: "id, tipo, materiaId" });
     }
   }
   return new BancoFoco();

@@ -159,6 +159,29 @@ export type Estudo = {
   em: number;
 };
 
+/** bloco: repete em dias da semana. compromisso: dia e hora. tarefa: afazer para marcar como feito. */
+export type TipoAgenda = "bloco" | "compromisso" | "tarefa";
+export type CategoriaAgenda = "estudo" | "treino" | "refeicao" | "outro";
+
+/** Um item da rotina. Só a tarefa é marcada como feita: o que passou da hora não vira dívida. */
+export type ItemAgenda = {
+  id: string;
+  tipo: TipoAgenda;
+  titulo: string;
+  categoria: CategoriaAgenda;
+  /** Dias da semana do bloco, como em Date.getDay(): 0 é domingo. */
+  dias: number[];
+  /** AAAA-MM-DD: o dia do compromisso ou o prazo (opcional) da tarefa. */
+  dia: string | null;
+  /** Minutos desde a meia-noite. O fim pode ser 1440 (meia-noite). */
+  inicio: number | null;
+  fim: number | null;
+  /** Matéria do bloco de estudo. Vazia: vale o plano do dia. */
+  materiaId: string | null;
+  feitaEm: number | null;
+  createdAt: number;
+};
+
 export const PRIORIDADES: { id: Prioridade; nome: string }[] = [
   { id: "alta", nome: "Alta" },
   { id: "media", nome: "Média" },

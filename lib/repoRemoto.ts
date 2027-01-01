@@ -1,10 +1,12 @@
+import { prepararItemAgenda, type EntradaAgenda } from "./agenda";
 import { prepararCard } from "./cards";
 import { chaveDia, dataDaChave } from "./datas";
 import { ErroEstudo } from "./erros";
 import { validarFaixa } from "./faixa";
 import { avisarMudanca } from "./mudancas";
-import { supabase } from "./supabase";
+import { supabase, tabelaNaoExiste } from "./supabase";
 import type {
+  CategoriaAgenda,
   Confianca,
   CorGrifo,
   Edital,
@@ -12,6 +14,7 @@ import type {
   EditalTopico,
   Estudo,
   Grifo,
+  ItemAgenda,
   Lancamento,
   Materia,
   MotivoErro,
@@ -22,6 +25,7 @@ import type {
   Rect,
   StatusRevisao,
   Tentativa,
+  TipoAgenda,
   TipoCard,
 } from "./types";
 
@@ -111,6 +115,19 @@ type LinhaLancamento = {
   acertos: number;
   fonte: string;
   em: string;
+};
+type LinhaAgenda = {
+  id: string;
+  tipo: TipoAgenda;
+  titulo: string;
+  categoria: CategoriaAgenda;
+  dias: number[];
+  dia: string | null;
+  inicio: number | null;
+  fim: number | null;
+  materia_id: string | null;
+  feita_em: string | null;
+  created_at: string;
 };
 type LinhaEstudo = { id: string; materia_id: string | null; segundos: number; em: string };
 
@@ -421,6 +438,27 @@ function lancamentoDe(linha: LinhaLancamento): Lancamento {
     fonte: linha.fonte,
     em: epocaObrigatoria(linha.em),
   };
+}
+
+function agendaDe(linha: LinhaAgenda): ItemAgenda {
+  return {
+    id: linha.id,
+    tipo: linha.tipo,
+    titulo: linha.titulo,
+    categoria: linha.categoria,
+    dias: linha.dias,
+    dia: linha.dia,
+    inicio: linha.inicio,
+    fim: linha.fim,
+    materiaId: linha.materia_id,
+    feitaEm: epoca(linha.feita_em) ?? null,
+    createdAt: epocaObrigatoria(linha.created_at),
+  };
+}
+
+function colunasDaAgenda(entrada: EntradaAgenda) {
+  const { materiaId, ...resto } = prepararItemAgenda(entrada);
+  return { ...resto, materia_id: materiaId };
 }
 
 function estudoDe(linha: LinhaEstudo): Estudo {
@@ -1440,6 +1478,49 @@ export const repoRemoto = {
     async remover(estudoId: string) {
       const { error } = await supabase().from("estudos").delete().eq("id", estudoId);
       checar(error, "Não foi possível excluir a sessão.");
+      avisarMudanca();
+    },
+  },
+
+  agenda: {
+    /** null: a tabela ainda não foi criada no Supabase. O resto do app segue sem ela. */
+    async listar(): Promise<ItemAgenda[] | null> {
+      const linhas: LinhaAgenda[] = [];
+      for (let de = 0; ; de += LINHAS_POR_PAGINA) {
+        const { data, error } = await supabase()
+          .from("agenda")
+          .select("*")
+          .order("id")
+          .range(de, de + LINHAS_POR_PAGINA - 1);
+        if (tabelaNaoExiste(error)) return null;
+        checar(error, "Não foi possível ler a rotina.");
+        const lote = (data ?? []) as LinhaAgenda[];
+        linhas.push(...lote);
+        if (lote.length < LINHAS_POR_PAGINA) break;
+      }
+      return linhas.map(agendaDe);
+    },
+    async criar(entrada: EntradaAgenda) {
+      const { error } = await supabase().from("agenda").insert({ id: novoId(), ...colunasDaAgenda(entrada) });
+      checar(error, "Não foi possível guardar na rotina.");
+      avisarMudanca();
+    },
+    async atualizar(itemId: string, entrada: EntradaAgenda) {
+      const { error } = await supabase().from("agenda").update(colunasDaAgenda(entrada)).eq("id", itemId);
+      checar(error, "Não foi possível alterar a rotina.");
+      avisarMudanca();
+    },
+    async marcarFeita(itemId: string, feita: boolean) {
+      const { error } = await supabase()
+        .from("agenda")
+        .update({ feita_em: feita ? iso(Date.now()) : null })
+        .eq("id", itemId);
+      checar(error, "Não foi possível marcar a tarefa.");
+      avisarMudanca();
+    },
+    async remover(itemId: string) {
+      const { error } = await supabase().from("agenda").delete().eq("id", itemId);
+      checar(error, "Não foi possível excluir da rotina.");
       avisarMudanca();
     },
   },

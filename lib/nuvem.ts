@@ -1,7 +1,7 @@
 import { chaveDia } from "./datas";
 import { ErroEstudo } from "./erros";
 import { registrarCopia } from "./copias";
-import { supabase } from "./supabase";
+import { supabase, tabelaNaoExiste } from "./supabase";
 
 /**
  * Cópia de segurança dos dados guardados no Supabase.
@@ -24,6 +24,7 @@ const TABELAS = [
   "tentativas",
   "lancamentos",
   "estudos",
+  "agenda",
 ] as const;
 
 type Tabela = (typeof TABELAS)[number];
@@ -38,6 +39,8 @@ async function lerTabela(tabela: Tabela) {
       .select("*")
       .order("id")
       .range(de, de + POR_PAGINA - 1);
+    // A rotina é opcional: sem a tabela, a cópia do resto continua saindo.
+    if (tabela === "agenda" && tabelaNaoExiste(error)) return [];
     if (error) throw new ErroEstudo(`Não foi possível ler a tabela ${tabela}.`);
     const lote = (data ?? []) as Linha[];
     linhas.push(...lote);
@@ -81,6 +84,7 @@ const RESTAURAVEIS: Tabela[] = [
   "tentativas",
   "lancamentos",
   "estudos",
+  "agenda",
 ];
 
 /** Colunas que apontam para um PDF: sem o arquivo, o vínculo é desfeito. */

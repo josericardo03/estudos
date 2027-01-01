@@ -1,6 +1,7 @@
 // As telas só conversam com este módulo. Com URL e chave no .env.local,
 // os dados vão para o Supabase. Sem essas variáveis, ficam no IndexedDB.
 
+import { prepararItemAgenda, type EntradaAgenda } from "./agenda";
 import { prepararCard } from "./cards";
 import { getDb } from "./db";
 import { ErroEstudo } from "./erros";
@@ -13,6 +14,7 @@ import type {
   EditalTopico,
   Estudo,
   Grifo,
+  ItemAgenda,
   Lancamento,
   Materia,
   PdfDoc,
@@ -114,6 +116,7 @@ const repoLocal = {
           db.editalTopicos,
           db.lancamentos,
           db.estudos,
+          db.agenda,
         ],
         async () => {
           const pdfs = await db.pdfs.where("materiaId").equals(idMateria).toArray();
@@ -128,6 +131,7 @@ const repoLocal = {
           await db.editalTopicos.where("materiaId").equals(idMateria).modify({ materiaId: null, pdfId: null });
           await db.lancamentos.where("materiaId").equals(idMateria).delete();
           await db.estudos.where("materiaId").equals(idMateria).modify({ materiaId: null });
+          await db.agenda.where("materiaId").equals(idMateria).modify({ materiaId: null });
           await db.materias.delete(idMateria);
         },
       );
@@ -639,6 +643,28 @@ const repoLocal = {
     },
     async remover(estudoId: string) {
       await getDb().estudos.delete(estudoId);
+    },
+  },
+
+  agenda: {
+    /** Na nuvem devolve null enquanto a tabela não existe. Aqui ela sempre existe. */
+    async listar(): Promise<ItemAgenda[] | null> {
+      return getDb().agenda.toArray();
+    },
+    async criar(entrada: EntradaAgenda) {
+      const item: ItemAgenda = { ...prepararItemAgenda(entrada), id: id(), feitaEm: null, createdAt: Date.now() };
+      await getDb().agenda.add(item);
+    },
+    async atualizar(itemId: string, entrada: EntradaAgenda) {
+      const alterados = await getDb().agenda.update(itemId, prepararItemAgenda(entrada));
+      if (!alterados) throw new ErroEstudo("Item não encontrado.");
+    },
+    async marcarFeita(itemId: string, feita: boolean) {
+      const alterados = await getDb().agenda.update(itemId, { feitaEm: feita ? Date.now() : null });
+      if (!alterados) throw new ErroEstudo("Item não encontrado.");
+    },
+    async remover(itemId: string) {
+      await getDb().agenda.delete(itemId);
     },
   },
 };

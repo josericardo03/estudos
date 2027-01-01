@@ -9,6 +9,7 @@ import { useConsulta } from "@/lib/useConsulta";
 
 const links = [
   { href: "/hoje", nome: "Hoje" },
+  { href: "/rotina", nome: "Rotina" },
   { href: "/", nome: "Matérias" },
   { href: "/banco", nome: "Banco" },
   { href: "/desempenho", nome: "Desempenho" },
