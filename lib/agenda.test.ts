@@ -3,10 +3,10 @@ import {
   deCampoHora,
   faixaDeHorario,
   horariosDoDia,
+  lembretesDoDia,
   paraCampoHora,
   prepararItemAgenda,
-  separarCompromissos,
-  tarefasDoDia,
+  semanaAgrupada,
   type EntradaAgenda,
 } from "./agenda";
 import type { ItemAgenda } from "./types";
@@ -52,16 +52,27 @@ describe("prepararItemAgenda", () => {
     expect(prepararItemAgenda(entrada({ materiaId: "m" })).materiaId).toBeNull();
     expect(prepararItemAgenda(entrada({ categoria: "estudo", materiaId: "m" })).materiaId).toBe("m");
   });
-  it("compromisso exige o dia, mas não o término; tarefa só precisa do nome", () => {
-    const compromisso = entrada({ tipo: "compromisso", titulo: "Dentista", fim: null });
-    expect(() => prepararItemAgenda(compromisso)).toThrow("dia do compromisso");
-    expect(prepararItemAgenda({ ...compromisso, dia: "2027-01-04" })).toMatchObject({ dias: [], fim: null });
-    expect(prepararItemAgenda(entrada({ tipo: "tarefa", titulo: " Pagar " }))).toMatchObject({
-      titulo: "Pagar",
-      dias: [],
-      inicio: null,
-      fim: null,
-    });
+  it("lembrete só exige o texto, e só guarda a hora quando há data", () => {
+    const lembrete = entrada({ tipo: "tarefa", titulo: " Pagar ", inicio: 600, fim: null });
+    expect(prepararItemAgenda(lembrete)).toMatchObject({ titulo: "Pagar", dias: [], dia: null, inicio: null });
+    expect(prepararItemAgenda({ ...lembrete, dia: "2027-01-04" }).inicio).toBe(600);
+    expect(() => prepararItemAgenda({ ...lembrete, titulo: " " })).toThrow("Escreva");
+  });
+  it("compromisso antigo vira lembrete ao ser editado e mantém o término", () => {
+    const antigo = entrada({ tipo: "compromisso", titulo: "Dentista", dia: "2027-01-04" });
+    expect(prepararItemAgenda(antigo)).toMatchObject({ tipo: "tarefa", inicio: 420, fim: 480 });
+    expect(prepararItemAgenda({ ...antigo, fim: 400 }).fim).toBeNull();
+  });
+});
+
+describe("semanaAgrupada", () => {
+  const nomes = (itens: ItemAgenda[]) => semanaAgrupada(itens).map((grupo) => [grupo.nome, grupo.blocos.length]);
+  it("junta os dias iguais", () => {
+    expect(nomes([item({ dias: [1, 2, 3, 4, 5] })])).toEqual([["Segunda a sexta", 1], ["Sábado e domingo", 0]]);
+    expect(nomes([item({ dias: [1, 3, 5] })])).toEqual([
+      ["Segunda, quarta e sexta", 1],
+      ["Terça, quinta, sábado e domingo", 0],
+    ]);
   });
 });
 
@@ -76,35 +87,34 @@ describe("horas", () => {
 });
 
 describe("dia", () => {
-  it("junta blocos do dia da semana e compromissos da data, em ordem", () => {
+  it("junta blocos do dia e lembretes com hora hoje, em ordem", () => {
     const itens = [
       item({ titulo: "Estudo", inicio: 840, fim: 960 }),
       item({ titulo: "Almoço", inicio: 720, fim: 780 }),
       item({ titulo: "Terça", dias: [2] }),
-      item({ titulo: "Dentista", tipo: "compromisso", dias: [], dia: "2027-01-04", inicio: 600, fim: null }),
-      item({ titulo: "Amanhã", tipo: "compromisso", dias: [], dia: "2027-01-05", inicio: 600 }),
+      item({ titulo: "Dentista", tipo: "tarefa", dias: [], dia: "2027-01-04", inicio: 600, fim: null }),
+      item({ titulo: "Antigo", tipo: "compromisso", dias: [], dia: "2027-01-04", inicio: 1000, fim: null }),
+      item({ titulo: "Sem hora", tipo: "tarefa", dias: [], dia: "2027-01-04", inicio: null, fim: null }),
+      item({ titulo: "Amanhã", tipo: "tarefa", dias: [], dia: "2027-01-05", inicio: 600 }),
     ];
     expect(horariosDoDia(itens, AGORA).map(({ item, situacao }) => [item.titulo, situacao])).toEqual([
       ["Dentista", "passou"],
       ["Almoço", "agora"],
       ["Estudo", "depois"],
+      ["Antigo", "depois"],
     ]);
   });
-  it("mostra tarefas abertas até hoje e as feitas hoje", () => {
-    const tarefa = (titulo: string, parcial: Partial<ItemAgenda>) => item({ titulo, tipo: "tarefa", dias: [], ...parcial });
+  it("lista o que está aberto até hoje e o que foi feito hoje, sem repetir o que tem hora hoje", () => {
+    const lembrete = (titulo: string, parcial: Partial<ItemAgenda>) =>
+      item({ titulo, tipo: "tarefa", dias: [], inicio: null, fim: null, ...parcial });
     const itens = [
-      tarefa("feita hoje", { feitaEm: AGORA - 1000 }),
-      tarefa("feita ontem", { feitaEm: AGORA - 86_400_000 }),
-      tarefa("sem prazo", {}),
-      tarefa("de ontem", { dia: "2027-01-03" }),
-      tarefa("de amanhã", { dia: "2027-01-05" }),
+      lembrete("feito hoje", { feitaEm: AGORA - 1000 }),
+      lembrete("feito ontem", { feitaEm: AGORA - 86_400_000 }),
+      lembrete("sem data", {}),
+      lembrete("de ontem", { dia: "2027-01-03", inicio: 600 }),
+      lembrete("com hora hoje", { dia: "2027-01-04", inicio: 600 }),
+      lembrete("de amanhã", { dia: "2027-01-05" }),
     ];
-    expect(tarefasDoDia(itens, AGORA).map((t) => t.titulo)).toEqual(["de ontem", "sem prazo", "feita hoje"]);
-  });
-  it("separa compromissos passados dos próximos", () => {
-    const itens = ["2027-01-05", "2027-01-03", "2027-01-04"].map((dia) => item({ tipo: "compromisso", dia }));
-    const { proximos, passados } = separarCompromissos(itens, AGORA);
-    expect(proximos.map((i) => i.dia)).toEqual(["2027-01-04", "2027-01-05"]);
-    expect(passados.map((i) => i.dia)).toEqual(["2027-01-03"]);
+    expect(lembretesDoDia(itens, AGORA).map((t) => t.titulo)).toEqual(["de ontem", "sem data", "feito hoje"]);
   });
 });
