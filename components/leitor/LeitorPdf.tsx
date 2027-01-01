@@ -13,6 +13,7 @@ import { caminhoMateria } from "@/lib/rotas";
 import { Caderno } from "../Caderno";
 import { PainelBusca } from "./PainelBusca";
 import { PainelClaude } from "./PainelClaude";
+import { PainelLembrar, type Lembranca } from "./PainelLembrar";
 import type { CorGrifo, Grifo, PostIt, Questao, Rect, TipoCard } from "@/lib/types";
 import { IMPORTANTE, PRIORIDADES, nomeDaCor } from "@/lib/types";
 import { useTema } from "@/lib/tema";
@@ -200,12 +201,12 @@ function BarraLado({
   aoOcultar,
   aoDivisao,
 }: {
-  nome: "cadernão" | "painel" | "busca" | "Claude";
+  nome: "cadernão" | "painel" | "busca" | "Claude" | "texto";
   aoAjustar: (delta: number) => void;
   aoOcultar: () => void;
   aoDivisao: (evento: React.PointerEvent<HTMLButtonElement>) => void;
 }) {
-  const titulo = nome === "cadernão" ? "Cadernão" : nome === "busca" ? "Busca" : nome === "Claude" ? "Claude" : "Painel";
+  const titulo = nome === "cadernão" ? "Cadernão" : nome === "busca" ? "Busca" : nome === "Claude" ? "Claude" : nome === "texto" ? "Texto" : "Painel";
   return (
     <>
       <button
@@ -291,7 +292,9 @@ export function LeitorPdf({
   const [colocandoPostit, setColocandoPostit] = useState(false);
   const [postitAberto, setPostitAberto] = useState<string | null>(null);
   const [notaModal, setNotaModal] = useState<string | null>(null);
-  const [painel, setPainel] = useState<"anotacoes" | "caderno" | "busca" | "claude" | "oculto">("anotacoes");
+  const [painel, setPainel] = useState<"anotacoes" | "caderno" | "busca" | "claude" | "lembrar" | "oculto">("anotacoes");
+  const [lembranca, setLembranca] = useState<Lembranca | null>(null);
+  const pdfFechado = lembranca?.fase === "escrevendo";
   const [termoBusca, setTermoBusca] = useState("");
   const [ferramentas, setFerramentas] = useState(false);
   const [barra, setBarra] = useState(true);
@@ -654,6 +657,8 @@ export function LeitorPdf({
       ) {
         return;
       }
+      // Com o PDF fechado, os atalhos mexeriam numa página que você não vê.
+      if (pdfFechado) return;
       if (evento.key === "ArrowRight") {
         evento.preventDefault();
         setPagina((atual) => Math.min(total, Math.max(1, atual) + 1));
@@ -679,7 +684,7 @@ export function LeitorPdf({
     }
     window.addEventListener("keydown", aoTeclar);
     return () => window.removeEventListener("keydown", aoTeclar);
-  }, [total]);
+  }, [total, pdfFechado]);
 
   useEffect(() => {
     if (!foco || !pronta || medida?.pagina !== paginaSegura || foco.pagina !== paginaSegura) return;
@@ -742,7 +747,9 @@ export function LeitorPdf({
       setResposta(texto);
     }
     setImagemCard(imagem ?? null);
-    setPainel("anotacoes");
+    // Na conferência, o card nasce ao lado do que você escreveu.
+    const conferindo = lembranca?.fase === "conferindo";
+    setPainel((atual) => (conferindo && atual !== "anotacoes" ? "lembrar" : "anotacoes"));
     setErro(null);
     requestAnimationFrame(() => {
       const campo = document.getElementById("enunciado-leitor");
@@ -889,6 +896,33 @@ export function LeitorPdf({
     setBarra(true);
     setFerramentas(false);
     setMenuGrifo(false);
+  }
+
+  function fecharELembrar() {
+    sairFoco();
+    setPainel("lembrar");
+    // Uma rodada em andamento continua de onde estava.
+    if (lembranca) return;
+    window.getSelection()?.removeAllRanges();
+    setSelecao(null);
+    setCorMarca(null);
+    setSublinhar(false);
+    setColocandoPostit(false);
+    setEscrevendoPostit(false);
+    setErro(null);
+    setAviso(null);
+    setLembranca({ fase: "escrevendo", pagina: paginaSegura, texto: "", cards: 0 });
+  }
+
+  function reabrirEConferir() {
+    if (!lembranca) return;
+    setPagina(lembranca.pagina);
+    setLembranca({ ...lembranca, fase: "conferindo" });
+  }
+
+  function encerrarLembranca() {
+    setLembranca(null);
+    setPainel(estreita ? "oculto" : "anotacoes");
   }
 
   function pontoNaFolha(evento: React.PointerEvent<HTMLDivElement>) {
@@ -1040,6 +1074,7 @@ export function LeitorPdf({
       setEnunciado("");
       setResposta("");
       setImagemCard(null);
+      setLembranca((atual) => (atual?.fase === "conferindo" ? { ...atual, cards: atual.cards + 1 } : atual));
       setAviso(`Card salvo na página ${paginaSegura}. Ele entra na revisão de hoje.`);
     } catch (falha) {
       setErro(mensagemErro(falha, "Não foi possível salvar o card."));
@@ -1144,7 +1179,7 @@ export function LeitorPdf({
     const maximo = Math.round(window.innerWidth * 0.75);
     const aplicar = (atual: number) => limitar(atual + delta, 300, maximo);
     if (painel === "caderno") setLarguraCaderno(aplicar);
-    if (painel === "anotacoes" || painel === "busca" || painel === "claude") setLarguraPainel(aplicar);
+    if (painel === "anotacoes" || painel === "busca" || painel === "claude" || painel === "lembrar") setLarguraPainel(aplicar);
   }
 
   function iniciarDivisao(evento: React.PointerEvent<HTMLButtonElement>) {
@@ -1186,6 +1221,130 @@ export function LeitorPdf({
     page.cleanup();
   }
 
+  const recados =
+    erro || aviso ? (
+      <div className="px-4 pt-4">
+        {erro ? <Aviso texto={erro} /> : null}
+        {aviso ? <p className="text-sm text-pine">{aviso}</p> : null}
+      </div>
+    ) : null;
+
+  const formularioCard = (
+    <section className="cartao shrink-0 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <div>
+          <h2 className="font-serif text-2xl">Novo card</h2>
+          <p className="mt-1 text-sm text-muted">
+            Página {paginaSegura} · {questoes.length} {questoes.length === 1 ? "card" : "cards"} neste PDF
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn shrink-0"
+          onClick={() => {
+            setEditandoQuestao(null);
+            const dialogo = questoesDialogo.current;
+            if (dialogo && !dialogo.open) dialogo.showModal();
+          }}
+        >
+          Cards da página ({cardsDaPagina.length})
+        </button>
+      </div>
+      <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Tipo de card">
+        <button type="button" className="btn btn-seletor" aria-pressed={tipoCard === "lacuna"} onClick={() => setTipoCard("lacuna")}>
+          Lacuna
+        </button>
+        <button type="button" className="btn btn-seletor" aria-pressed={tipoCard === "basico"} onClick={() => setTipoCard("basico")}>
+          Pergunta e resposta
+        </button>
+      </div>
+      <form onSubmit={salvarCard} className="mt-3 grid gap-2">
+        <div>
+          <label className="rotulo" htmlFor="enunciado-leitor">
+            {tipoCard === "lacuna" ? "Texto (marque as lacunas com {{ }})" : "Frente"}
+          </label>
+          <textarea
+            id="enunciado-leitor"
+            ref={campoEnunciado}
+            className="campo min-h-24"
+            placeholder={
+              tipoCard === "lacuna"
+                ? "Selecione um trecho no PDF e aperte C. Ou cole aqui e use Marcar lacuna."
+                : "A pergunta que você quer saber responder de cabeça."
+            }
+            value={enunciado}
+            onChange={(evento) => setEnunciado(evento.target.value)}
+            onKeyDown={(evento) => {
+              if (evento.key === "Enter" && (evento.ctrlKey || evento.metaKey)) {
+                evento.preventDefault();
+                evento.currentTarget.form?.requestSubmit();
+              }
+            }}
+            autoComplete="off"
+          />
+          {tipoCard === "lacuna" ? (
+            <button type="button" className="btn mt-2" onClick={marcarLacuna}>
+              Marcar lacuna na seleção
+            </button>
+          ) : null}
+        </div>
+        <div>
+          <label className="rotulo" htmlFor="resposta-leitor">
+            {tipoCard === "lacuna" ? "Comentário (opcional)" : "Verso"}
+          </label>
+          <textarea
+            id="resposta-leitor"
+            className="campo min-h-16"
+            placeholder={
+              tipoCard === "lacuna" ? "Uma dica ou a fundamentação, se quiser." : "A resposta, do jeito que você quer lembrar."
+            }
+            value={resposta}
+            onChange={(evento) => setResposta(evento.target.value)}
+            onKeyDown={(evento) => {
+              if (evento.key === "Enter" && (evento.ctrlKey || evento.metaKey)) {
+                evento.preventDefault();
+                evento.currentTarget.form?.requestSubmit();
+              }
+            }}
+            autoComplete="off"
+          />
+        </div>
+        <div>
+          <label className="rotulo" htmlFor="topico-leitor">
+            Tópico do edital
+          </label>
+          <select id="topico-leitor" className="campo" value={topicoId} onChange={(evento) => setTopicoId(evento.target.value)}>
+            <option value="">Sem tópico</option>
+            {topicosDaMateria.map((topico) => (
+              <option key={topico.id} value={topico.id}>
+                {topico.nome}
+              </option>
+            ))}
+          </select>
+          {topicosDaMateria.length === 0 ? (
+            <p className="mt-1 text-xs text-muted">
+              Cadastre os tópicos em Editais para ver depois onde você mais erra.
+            </p>
+          ) : null}
+        </div>
+        {imagemCard ? (
+          <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--campo-bg)] px-3 py-2 text-sm">
+            <span>Com a figura do trecho marcado</span>
+            <button type="button" className="btn-perigo" onClick={() => setImagemCard(null)}>
+              Tirar
+            </button>
+          </div>
+        ) : null}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <button className="btn btn-primario" type="submit" disabled={guardandoQuestao}>
+            {guardandoQuestao ? "Salvando…" : "Salvar card"}
+          </button>
+          <p className="text-sm text-muted">Ctrl+Enter salva. Fica ligado a esta página.</p>
+        </div>
+      </form>
+    </section>
+  );
+
   return (
     <div className={`flex min-h-0 flex-col overflow-hidden bg-paper ${modoFoco ? "h-dvh pt-[env(safe-area-inset-top,0px)]" : "h-[calc(100dvh-var(--header-h))]"}`}>
       <div className="flex flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:justify-between sm:px-5 sm:py-3">
@@ -1218,6 +1377,15 @@ export function LeitorPdf({
           >
             Claude
           </button>
+          <button
+            type="button"
+            className="btn btn-seletor"
+            aria-pressed={painel === "lembrar"}
+            title="Esconde o PDF para você escrever o que lembra e depois conferir"
+            onClick={fecharELembrar}
+          >
+            {lembranca ? "Lembrar" : "Fechar e lembrar"}
+          </button>
           <button type="button" className="btn btn-seletor" aria-pressed={modoFoco} onClick={() => (modoFoco ? sairFoco() : entrarFoco())}>
             Foco
           </button>
@@ -1231,7 +1399,18 @@ export function LeitorPdf({
         }`}
         style={{ "--lado": `${painel === "caderno" ? larguraCaderno : larguraPainel}px` } as React.CSSProperties}
       >
-      <div className={`flex h-full min-h-0 min-w-0 flex-col ${painel !== "oculto" ? "max-md:hidden" : ""}`}>
+      <div className={`relative flex h-full min-h-0 min-w-0 flex-col ${painel !== "oculto" ? "max-md:hidden" : ""} ${pdfFechado ? "invisible" : ""}`}>
+        {pdfFechado ? (
+          <div className="visible absolute inset-0 z-30 flex flex-col items-center justify-center gap-3 px-6 text-center">
+            <p className="font-serif text-3xl">PDF fechado</p>
+            <p className="max-w-sm text-muted">Puxar da memória, mesmo errando, fixa mais do que reler.</p>
+            {painel !== "lembrar" ? (
+              <button type="button" className="btn btn-primario" onClick={fecharELembrar}>
+                Continuar escrevendo
+              </button>
+            ) : null}
+          </div>
+        ) : null}
         {estreita && !ferramentas && !modoFoco ? (
           <div className="mx-2 mb-2 flex flex-col gap-2">
             <div className="flex items-center gap-2">
@@ -1875,6 +2054,25 @@ export function LeitorPdf({
           )}
         </aside>
       ) : null}
+      {painel === "lembrar" && lembranca ? (
+        <aside className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-3 md:pr-4" aria-label="Fechar e lembrar">
+          <BarraLado
+            nome="texto"
+            aoAjustar={alterarLado}
+            aoOcultar={() => setPainel("oculto")}
+            aoDivisao={iniciarDivisao}
+          />
+          <PainelLembrar
+            lembranca={lembranca}
+            recados={recados}
+            formularioCard={formularioCard}
+            aoEscrever={(texto) => setLembranca((atual) => (atual ? { ...atual, texto } : atual))}
+            aoReabrir={reabrirEConferir}
+            aoVerPagina={() => setPainel("oculto")}
+            aoEncerrar={encerrarLembranca}
+          />
+        </aside>
+      ) : null}
       {painel === "anotacoes" ? (
       <aside className="relative flex h-full min-h-0 flex-1 flex-col overflow-hidden px-2 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-3 md:pr-4" aria-label="Anotações da página">
         <BarraLado
@@ -1884,125 +2082,8 @@ export function LeitorPdf({
           aoDivisao={iniciarDivisao}
         />
         <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
-        {erro || aviso ? (
-          <div className="px-4 pt-4">
-            {erro ? <Aviso texto={erro} /> : null}
-            {aviso ? <p className="text-sm text-pine">{aviso}</p> : null}
-          </div>
-        ) : null}
-        <section className="cartao shrink-0 p-4">
-          <div className="flex items-start justify-between gap-3">
-            <div>
-              <h2 className="font-serif text-2xl">Novo card</h2>
-              <p className="mt-1 text-sm text-muted">
-                Página {paginaSegura} · {questoes.length} {questoes.length === 1 ? "card" : "cards"} neste PDF
-              </p>
-            </div>
-            <button
-              type="button"
-              className="btn shrink-0"
-              onClick={() => {
-                setEditandoQuestao(null);
-                const dialogo = questoesDialogo.current;
-                if (dialogo && !dialogo.open) dialogo.showModal();
-              }}
-            >
-              Cards da página ({cardsDaPagina.length})
-            </button>
-          </div>
-          <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Tipo de card">
-            <button type="button" className="btn btn-seletor" aria-pressed={tipoCard === "lacuna"} onClick={() => setTipoCard("lacuna")}>
-              Lacuna
-            </button>
-            <button type="button" className="btn btn-seletor" aria-pressed={tipoCard === "basico"} onClick={() => setTipoCard("basico")}>
-              Pergunta e resposta
-            </button>
-          </div>
-          <form onSubmit={salvarCard} className="mt-3 grid gap-2">
-            <div>
-              <label className="rotulo" htmlFor="enunciado-leitor">
-                {tipoCard === "lacuna" ? "Texto (marque as lacunas com {{ }})" : "Frente"}
-              </label>
-              <textarea
-                id="enunciado-leitor"
-                ref={campoEnunciado}
-                className="campo min-h-24"
-                placeholder={
-                  tipoCard === "lacuna"
-                    ? "Selecione um trecho no PDF e aperte C. Ou cole aqui e use Marcar lacuna."
-                    : "A pergunta que você quer saber responder de cabeça."
-                }
-                value={enunciado}
-                onChange={(evento) => setEnunciado(evento.target.value)}
-                onKeyDown={(evento) => {
-                  if (evento.key === "Enter" && (evento.ctrlKey || evento.metaKey)) {
-                    evento.preventDefault();
-                    evento.currentTarget.form?.requestSubmit();
-                  }
-                }}
-                autoComplete="off"
-              />
-              {tipoCard === "lacuna" ? (
-                <button type="button" className="btn mt-2" onClick={marcarLacuna}>
-                  Marcar lacuna na seleção
-                </button>
-              ) : null}
-            </div>
-            <div>
-              <label className="rotulo" htmlFor="resposta-leitor">
-                {tipoCard === "lacuna" ? "Comentário (opcional)" : "Verso"}
-              </label>
-              <textarea
-                id="resposta-leitor"
-                className="campo min-h-16"
-                placeholder={
-                  tipoCard === "lacuna" ? "Uma dica ou a fundamentação, se quiser." : "A resposta, do jeito que você quer lembrar."
-                }
-                value={resposta}
-                onChange={(evento) => setResposta(evento.target.value)}
-                onKeyDown={(evento) => {
-                  if (evento.key === "Enter" && (evento.ctrlKey || evento.metaKey)) {
-                    evento.preventDefault();
-                    evento.currentTarget.form?.requestSubmit();
-                  }
-                }}
-                autoComplete="off"
-              />
-            </div>
-            <div>
-              <label className="rotulo" htmlFor="topico-leitor">
-                Tópico do edital
-              </label>
-              <select id="topico-leitor" className="campo" value={topicoId} onChange={(evento) => setTopicoId(evento.target.value)}>
-                <option value="">Sem tópico</option>
-                {topicosDaMateria.map((topico) => (
-                  <option key={topico.id} value={topico.id}>
-                    {topico.nome}
-                  </option>
-                ))}
-              </select>
-              {topicosDaMateria.length === 0 ? (
-                <p className="mt-1 text-xs text-muted">
-                  Cadastre os tópicos em Editais para ver depois onde você mais erra.
-                </p>
-              ) : null}
-            </div>
-            {imagemCard ? (
-              <div className="flex items-center justify-between gap-3 rounded-xl bg-[var(--campo-bg)] px-3 py-2 text-sm">
-                <span>Com a figura do trecho marcado</span>
-                <button type="button" className="btn-perigo" onClick={() => setImagemCard(null)}>
-                  Tirar
-                </button>
-              </div>
-            ) : null}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button className="btn btn-primario" type="submit" disabled={guardandoQuestao}>
-                {guardandoQuestao ? "Salvando…" : "Salvar card"}
-              </button>
-              <p className="text-sm text-muted">Ctrl+Enter salva. Fica ligado a esta página.</p>
-            </div>
-          </form>
-        </section>
+        {recados}
+        {formularioCard}
         <div className="cartao p-4">
         <section>
           <div className="flex items-start justify-between gap-3">
